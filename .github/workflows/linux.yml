@@ -1,0 +1,43 @@
+name: Linux build and EPFL tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libreadline-dev ninja-build
+
+      - name: Build ALSO
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake --build build --parallel 2
+
+      - name: Fetch EPFL AIGs
+        uses: actions/checkout@v6
+        with:
+          repository: lsils/benchmarks
+          ref: 82d8cc6910419298e713a46644ed59fd3df53038
+          path: build/epfl
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /arithmetic/*.aig
+            /random_control/*.aig
+
+      - name: Run EPFL tests
+        run: python3 -u test/epfl.py

@@ -32,3 +32,15 @@ Then, run
 git pull origin master
 ```
 for the main repository updates.
+
+## EPFL tests
+
+On each push or pull request, [Linux CI](.github/workflows/linux.yml) builds ALSO
+and fetches 20 [EPFL AIG circuits](https://github.com/lsils/benchmarks).
+The tests check gate counts are positive and I/O counts match the AIGER header
+before and after 6-LUT mapping.
+
+Edit `FLOW`, `EXPECTED` or `SUITES` in [test/epfl.py](test/epfl.py) to change
+the commands, expected networks or test cases. CI runs the updated script automatically.
+To run locally with the circuits in `build/epfl/{arithmetic,random_control}`,
+run `python3 test/epfl.py` from the repository root.
