@@ -1,5 +1,7 @@
 """Run the freshly built ALSO on the EPFL combinational benchmarks."""
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from io import StringIO
 import os
 from pathlib import Path
 import re
@@ -11,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ALSO = ROOT / "build/bin/also"
 ABC = os.environ.get("ABC", "yosys-abc")
 RESULTS = Path("build/epfl-results")
+JOBS = 8
 SUITES = {
     "arithmetic": "adder bar div hyp log2 max multiplier sin sqrt square",
     "random_control": "arbiter cavlc ctrl dec i2c int2float mem_ctrl priority router voter",
@@ -22,22 +25,22 @@ NETLIST_SUFFIX = ".blif"
 EXPECTED = ("AIG", "LUTs")
 
 
-def verify_cec(aig, netlist, abc):
+def verify_cec(aig, netlist, abc, log):
     # ALSO generates new signal names; match the primary I/Os by order.
     command = f"cec -n {aig.relative_to('build')} {netlist.relative_to('build')}"
-    print(f"$ {abc} -s -c '{command}'")
+    print(f"$ {abc} -s -c '{command}'", file=log)
     result = subprocess.run(
         [abc, "-s", "-c", command], cwd=ROOT / "build", stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True,
     )
-    print(result.stdout, end="")
+    print(result.stdout, end="", file=log)
     result.check_returncode()
     # ABC may exit successfully even for non-equivalent or undecided networks.
     if not re.search(r"^Networks are equivalent(?: after [^.\n]+)?\.", result.stdout, re.MULTILINE):
         raise ValueError("ABC CEC did not prove equivalence")
 
 
-def run_case(aig, abc):
+def run_case(aig, abc, log):
     netlist = RESULTS / aig.parent.name / (aig.stem + NETLIST_SUFFIX)
     netlist_path = ROOT / netlist
     netlist_path.parent.mkdir(parents=True, exist_ok=True)
@@ -49,12 +52,12 @@ def run_case(aig, abc):
         raise ValueError("expected a combinational binary AIGER file")
 
     command = FLOW.format(aig=aig, netlist=netlist)
-    print(f"\n$ also -c '{command}'")
+    print(f"\n$ also -c '{command}'", file=log)
     result = subprocess.run(
         [ALSO, "-c", command], cwd=ROOT, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True, timeout=120,
     )
-    print(result.stdout, end="")
+    print(result.stdout, end="", file=log)
     result.check_returncode()
     if "[e]" in result.stdout or "[w] parse error" in result.stdout:
         raise ValueError("ALSO reported an error")
@@ -66,7 +69,7 @@ def run_case(aig, abc):
 
     if not netlist_path.is_file() or netlist_path.stat().st_size == 0:
         raise ValueError(f"missing or empty exported netlist: {netlist}")
-    verify_cec(aig, netlist, abc)
+    verify_cec(aig, netlist, abc, log)
 
 
 def main():
@@ -79,12 +82,22 @@ def main():
     if not cases:
         sys.exit("No EPFL tests configured")
     failed = []
-    for aig in cases:
-        try:
-            run_case(aig, abc)
-        except (OSError, ValueError, subprocess.SubprocessError) as error:
-            print(f"FAIL {aig}: {error}", file=sys.stderr)
-            failed.append(aig.name)
+    print(f"Running {len(cases)} EPFL cases with up to {JOBS} parallel jobs")
+    with ThreadPoolExecutor(max_workers=JOBS) as executor:
+        pending = {}
+        for aig in cases:
+            log = StringIO()
+            pending[executor.submit(run_case, aig, abc, log)] = (aig, log)
+
+        for future in as_completed(pending):
+            aig, log = pending[future]
+            print(log.getvalue(), end="")
+            try:
+                future.result()
+                print(f"PASS {aig}")
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                print(f"FAIL {aig}: {error}", file=sys.stderr)
+                failed.append(aig.name)
     print(f"\nEPFL: {len(cases) - len(failed)}/{len(cases)} passed")
     if failed:
         sys.exit("Failed: " + ", ".join(failed))
