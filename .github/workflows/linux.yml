@@ -20,7 +20,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang libreadline-dev ninja-build
+          sudo apt-get install -y clang libreadline-dev ninja-build yosys-abc
 
       - name: Build ALSO
         run: |
@@ -41,3 +41,11 @@ jobs:
 
       - name: Run EPFL tests
         run: python3 -u test/epfl.py
+
+      - name: Upload EPFL netlists
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: epfl-netlists
+          path: build/epfl-results/
+          if-no-files-found: warn
