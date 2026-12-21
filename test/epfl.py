@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ALSO = ROOT / "build/bin/also"
 ABC = os.environ.get("ABC", "yosys-abc")
 RESULTS = Path("build/epfl-results")
-JOBS = 8
+JOBS = 2
 SUITES = {
     "arithmetic": "adder bar div hyp log2 max multiplier sin sqrt square",
     "random_control": "arbiter cavlc ctrl dec i2c int2float mem_ctrl priority router voter",
