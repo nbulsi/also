@@ -32,3 +32,21 @@ Then, run
 git pull origin master
 ```
 for the main repository updates.
+
+## EPFL tests
+
+On each push or pull request, [Linux CI](.github/workflows/linux.yml) builds ALSO
+and fetches 20 [EPFL AIG circuits](https://github.com/lsils/benchmarks).
+The tests check network statistics, export 6-LUT netlists as BLIF files and use
+ABC `cec -n` to prove equivalence with the original AIGs by I/O order.
+Missing outputs and failed or inconclusive CEC results fail CI.
+Generated netlists are saved in `build/epfl-results/` and uploaded as an Actions artifact.
+
+Edit `FLOW`, `NETLIST_SUFFIX`, `EXPECTED` or `SUITES` in [test/epfl.py](test/epfl.py)
+to change the commands, output format, expected networks or test cases.
+For an AIG optimization flow, end `FLOW` with `write_aiger -a {netlist}` and set
+`NETLIST_SUFFIX` to `.aig`. CI runs the updated script automatically.
+To run locally with the circuits in `build/epfl/{arithmetic,random_control}`,
+install `yosys-abc` on Ubuntu 24.04 and run `python3 test/epfl.py` from the
+repository root. To use an existing ABC executable, run
+`ABC=/path/to/abc python3 test/epfl.py`.
